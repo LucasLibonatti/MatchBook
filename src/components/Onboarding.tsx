@@ -217,7 +217,7 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
           </span>
         </h1>
         <p className="text-base sm:text-lg max-w-2xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
-          Escolha 3 obras que você ama e a IA curará 10 recomendações sob medida para você.
+          Escolha 3 obras que você ama e descubra 10 recomendações sob medida para você.
         </p>
       </motion.div>
 
@@ -515,7 +515,7 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
             className="btn-primary w-full py-4 flex items-center justify-center gap-3 text-base focus-ring"
           >
             <Sparkles className="w-5 h-5" />
-            <span>Curar 10 Livros com IA</span>
+            <span>Veja os livros que combinam com você</span>
           </button>
         ) : (
           <div

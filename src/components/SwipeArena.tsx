@@ -5,7 +5,7 @@ import type { BookRecommendation, SeedBook, CurationFocus } from '../types/book'
 import { BookCard, type SwipeTransition } from './BookCard';
 import { ToastContainer } from './Toast';
 import { hydrateRecommendationCovers } from '../services/bookCoverService';
-import { getRecommendations } from '../services/groqService';
+import { getRecommendations, generateFallbackRecommendations } from '../services/groqService';
 import { useMatchBook } from '../hooks/useMatchBook';
 import type { UndoableSwipe } from '../context/matchBookStore';
 
@@ -16,6 +16,15 @@ interface SwipeArenaProps {
 }
 
 const SWIPE_THROTTLE_MS = 260;
+const TARGET_DECK_SIZE = 10;
+
+const LOADING_PHRASES = [
+  'Pensando nos livros que combinam com você...',
+  'Analisando o estilo e a essência das suas escolhas...',
+  'Buscando histórias que vão prender sua atenção...',
+  'Preparando capas e sinopses sob medida...',
+  'Isso pode levar alguns instantes...',
+];
 
 const FOCUS_OPTIONS: Array<{ value: CurationFocus; label: string }> = [
   { value: 'balanced', label: 'Equilibrado' },
@@ -25,6 +34,15 @@ const FOCUS_OPTIONS: Array<{ value: CurationFocus; label: string }> = [
   { value: 'hidden-gems', label: 'Joias Ocultas' },
 ];
 
+function normalizeTitle(title: string): string {
+  return title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+    .trim();
+}
+
 export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false }: SwipeArenaProps) {
   const { likeBook, passBook, undoSwipe, excludedTitles } = useMatchBook();
 
@@ -32,7 +50,8 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [focus, setFocus] = useState<CurationFocus>('balanced');
   const [isLoading, setIsLoading] = useState(true);
-  const [loadingStage, setLoadingStage] = useState('Lendo a essência dos seus 3 livros...');
+  const [isPrefetchingMore, setIsPrefetchingMore] = useState(false);
+  const [phraseIndex, setPhraseIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [batchSource, setBatchSource] = useState<'groq' | 'fallback'>('groq');
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
@@ -53,6 +72,16 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
 
   const visibleBooks = books.slice(currentIndex, currentIndex + 3);
   const activeBook = books[currentIndex] ?? null;
+  const showLoaderScreen = isLoading || (isPrefetchingMore && currentIndex >= books.length);
+
+  // Rotate loading phrases smoothly while waiting
+  useEffect(() => {
+    if (!showLoaderScreen) return;
+    const interval = setInterval(() => {
+      setPhraseIndex((prev) => (prev + 1) % LOADING_PHRASES.length);
+    }, 2200);
+    return () => clearInterval(interval);
+  }, [showLoaderScreen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,13 +89,14 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
 
     async function fetchBatch() {
       setIsLoading(true);
+      setIsPrefetchingMore(false);
+      setPhraseIndex(0);
       setError(null);
       setErrorCode(undefined);
       setIsSynopsisExpanded(false);
       setLastAction(null);
 
       try {
-        setLoadingStage('Curando primeiros 5 livros com IA...');
         const seedTitles = seedBooks.map((b) => b.title);
         const allExcluded = [...excludedTitlesRef.current, ...seedTitles];
 
@@ -74,21 +104,18 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
         const batch = await getRecommendations(seedBooks, allExcluded, focus, 5);
         if (cancelled) return;
 
+        const firstFive = batch.recommendations.slice(0, 5);
         setBatchSource(batch.source);
         setErrorCode(batch.errorCode);
-        setLoadingStage('Buscando capas em alta definição...');
-        setBooks(batch.recommendations);
+        setBooks(firstFive);
 
         const initialHydrated = await hydrateRecommendationCovers(
-          batch.recommendations,
-          (index, updatedBook) => {
+          firstFive,
+          (_index, updatedBook) => {
             if (cancelled) return;
-            setBooks((prev) => {
-              if (index < 0 || index >= prev.length) return prev;
-              const next = [...prev];
-              next[index] = updatedBook;
-              return next;
-            });
+            setBooks((prev) =>
+              prev.map((b) => (b.id === updatedBook.id ? updatedBook : b))
+            );
           },
           controller.signal
         );
@@ -102,44 +129,81 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
         setCurrentIndex(0);
         setIsLoading(false);
 
-        // 2. Background prefetch: fetch +5 more books silently while the user reads/swipes
-        void (async () => {
-          const firstTitles = initialHydrated.map((b) => b.title);
-          const nextExcluded = [...allExcluded, ...firstTitles];
-          const secondBatch = await getRecommendations(seedBooks, nextExcluded, focus, 5);
-          if (cancelled || controller.signal.aborted || secondBatch.recommendations.length === 0) return;
+        // 2. Background prefetch: guarantee a full 10-book deck
+        const remainingNeeded = TARGET_DECK_SIZE - initialHydrated.length;
+        if (remainingNeeded > 0) {
+          setIsPrefetchingMore(true);
+          void (async () => {
+            try {
+              const firstTitles = initialHydrated.map((b) => b.title);
+              const firstTitleKeys = new Set(firstTitles.map(normalizeTitle));
+              const firstAuthorKeys = new Set(initialHydrated.map((b) => normalizeTitle(b.author)));
+              const nextExcluded = [...allExcluded, ...firstTitles];
 
-          const baseOffset = initialHydrated.length;
-          setBooks((prev) => {
-            const existingKeys = new Set(prev.map((b) => b.title.toLowerCase().trim()));
-            const uniqueAdditions = secondBatch.recommendations.filter(
-              (b) => !existingKeys.has(b.title.toLowerCase().trim())
-            );
-            return [...prev, ...uniqueAdditions];
-          });
-
-          await hydrateRecommendationCovers(
-            secondBatch.recommendations,
-            (subIndex, updatedBook) => {
+              const secondBatch = await getRecommendations(
+                seedBooks,
+                nextExcluded,
+                focus,
+                remainingNeeded
+              );
               if (cancelled || controller.signal.aborted) return;
+
+              const uniqueSecond: BookRecommendation[] = [];
+              for (const b of secondBatch.recommendations) {
+                const tKey = normalizeTitle(b.title);
+                const aKey = normalizeTitle(b.author);
+                if (firstTitleKeys.has(tKey) || firstAuthorKeys.has(aKey)) continue;
+                firstTitleKeys.add(tKey);
+                firstAuthorKeys.add(aKey);
+                uniqueSecond.push(b);
+                if (uniqueSecond.length >= remainingNeeded) break;
+              }
+
+              // Mandatory local top-up if AI returned fewer unique books than needed for 10
+              const shortfall = remainingNeeded - uniqueSecond.length;
+              let additions = uniqueSecond;
+              if (shortfall > 0) {
+                const topUpExcluded = [...nextExcluded, ...uniqueSecond.map((b) => b.title)];
+                const topUpPool = generateFallbackRecommendations(
+                  seedBooks,
+                  topUpExcluded,
+                  focus,
+                  shortfall + 5
+                );
+                const topUp = topUpPool
+                  .filter((b) => !firstTitleKeys.has(normalizeTitle(b.title)))
+                  .slice(0, shortfall);
+                additions = [...uniqueSecond, ...topUp];
+              }
+
+              if (additions.length === 0 || cancelled || controller.signal.aborted) return;
+
               setBooks((prev) => {
-                const targetIdx = baseOffset + subIndex;
-                if (targetIdx < 0 || targetIdx >= prev.length) return prev;
-                if (prev[targetIdx]?.id !== updatedBook.id) return prev;
-                const next = [...prev];
-                next[targetIdx] = updatedBook;
-                return next;
+                const seenIds = new Set(prev.map((b) => b.id));
+                const filtered = additions.filter((b) => !seenIds.has(b.id));
+                return [...prev, ...filtered].slice(0, TARGET_DECK_SIZE);
               });
-            },
-            controller.signal
-          );
-        })();
+
+              await hydrateRecommendationCovers(
+                additions,
+                (_subIndex, updatedBook) => {
+                  if (cancelled || controller.signal.aborted) return;
+                  setBooks((prev) =>
+                    prev.map((b) => (b.id === updatedBook.id ? updatedBook : b))
+                  );
+                },
+                controller.signal
+              );
+            } finally {
+              if (!cancelled) {
+                setIsPrefetchingMore(false);
+              }
+            }
+          })();
+        }
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Erro ao carregar recomendações');
-        }
-      } finally {
-        if (!cancelled) {
           setIsLoading(false);
         }
       }
@@ -203,7 +267,7 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
 
   // Global keyboard shortcuts for the swipe arena
   useEffect(() => {
-    if (isLoading || isModalOpen) return;
+    if (showLoaderScreen || isModalOpen) return;
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -245,27 +309,42 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isLoading, isModalOpen, isSynopsisExpanded, performSwipe, handleUndo, toggleSynopsis]);
+  }, [showLoaderScreen, isModalOpen, isSynopsisExpanded, performSwipe, handleUndo, toggleSynopsis]);
 
   const handleGenerateMore = useCallback(() => {
     setReloadNonce((n) => n + 1);
   }, []);
 
-  if (isLoading) {
+  if (showLoaderScreen) {
     return (
-      <div className="flex flex-col items-center justify-center h-[calc(100dvh-4rem)] px-4" role="status" aria-live="polite">
+      <div className="flex flex-col items-center justify-center h-[calc(100dvh-4rem)] px-4 text-center" role="status" aria-live="polite">
         <motion.div
-          className="w-16 h-16 border-4 border-current border-t-transparent rounded-full animate-spin"
-          style={{ color: 'var(--accent-primary)' }}
-          initial={{ opacity: 0, scale: 0.8 }}
+          initial={{ opacity: 0, scale: 0.92 }}
           animate={{ opacity: 1, scale: 1 }}
-        />
-        <p className="mt-6 text-lg font-medium" style={{ color: 'var(--text-primary)' }}>
-          {loadingStage}
-        </p>
-        <p className="mt-2 text-sm" style={{ color: 'var(--text-muted)' }}>
-          Isso pode levar alguns segundos
-        </p>
+          transition={{ duration: 0.3 }}
+        >
+          <img
+            src="/book-loader.webp"
+            alt="Livro abrindo e folheando páginas"
+            className="w-48 sm:w-56 h-auto select-none pointer-events-none mx-auto"
+          />
+        </motion.div>
+
+        <div className="mt-4 h-12 flex items-center justify-center">
+          <AnimatePresence mode="wait">
+            <motion.p
+              key={phraseIndex}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.25 }}
+              className="text-base sm:text-lg font-medium max-w-md"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {LOADING_PHRASES[phraseIndex]}
+            </motion.p>
+          </AnimatePresence>
+        </div>
       </div>
     );
   }
@@ -305,7 +384,7 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
           <Sparkles className="w-10 h-10" style={{ color: 'var(--accent-primary)' }} />
         </div>
         <h2 className="font-display italic text-2xl sm:text-3xl mb-3" style={{ color: 'var(--text-primary)' }}>
-          Você avaliou todos os {books.length || 10} livros
+          Você avaliou todos os {books.length || TARGET_DECK_SIZE} livros
         </h2>
         <p className="text-sm sm:text-base mb-8 max-w-sm" style={{ color: 'var(--text-secondary)' }}>
           Quer continuar descobrindo? Gere mais recomendações baseadas no seu gosto ou troque seus 3 livros base para uma nova jornada.
@@ -314,7 +393,7 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
           <button
             type="button"
             onClick={handleGenerateMore}
-            className="btn-primary flex items-center justify-center gap-2 focus-ring"
+            className="btn-primary flex items-center justify-center gap-2 focus-ring cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
             <span>Gerar +10 Recomendações</span>
@@ -322,7 +401,7 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
           <button
             type="button"
             onClick={onBackToOnboarding}
-            className="btn-secondary flex items-center justify-center gap-2 focus-ring"
+            className="btn-secondary flex items-center justify-center gap-2 focus-ring cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Trocar 3 Livros Base</span>
@@ -333,9 +412,10 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
   }
 
   const canUndo = Boolean(lastAction && currentIndex > 0);
+  const totalDisplay = isPrefetchingMore ? Math.max(TARGET_DECK_SIZE, books.length) : books.length;
   const fallbackTitle = errorCode
-    ? `Acervo curado local ativo (IA indisponível: ${errorCode})`
-    : 'Acervo curado local ativo';
+    ? `Acervo local ativo (IA indisponível: ${errorCode})`
+    : 'Acervo local ativo';
 
   return (
     <div
@@ -375,12 +455,12 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
               </span>
             )}
             <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
-              {Math.min(currentIndex + 1, books.length)} / {books.length}
+              {Math.min(currentIndex + 1, totalDisplay)} / {totalDisplay}
             </span>
             <button
               type="button"
               onClick={onBackToOnboarding}
-              className="btn-ghost flex items-center gap-1 p-1.5 focus-ring"
+              className="btn-ghost flex items-center gap-1 p-1.5 focus-ring cursor-pointer"
               aria-label="Trocar 3 livros base"
               title="Trocar 3 livros base"
             >
@@ -389,8 +469,8 @@ export function SwipeArena({ seedBooks, onBackToOnboarding, isModalOpen = false 
           </div>
         </div>
 
-        {/* Curation focus filter chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pb-0.5" role="group" aria-label="Filtro de curadoria">
+        {/* Style filter chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pb-0.5" role="group" aria-label="Filtro de estilo">
           <span className="text-[0.68rem] font-mono shrink-0 mr-1" style={{ color: 'var(--text-muted)' }}>
             Estilo:
           </span>

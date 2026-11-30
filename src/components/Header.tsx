@@ -9,6 +9,8 @@ interface HeaderProps {
   onOpenLibrary?: () => void;
 }
 
+const GITHUB_URL = 'https://github.com/LucasLibonatti/MatchBook';
+
 export function Header({
   showSwapBooks = false,
   onSwapBooks,
@@ -48,7 +50,7 @@ export function Header({
             <motion.button
               type="button"
               onClick={onSwapBooks}
-              className="btn-secondary hidden sm:flex items-center gap-2 focus-ring"
+              className="btn-secondary hidden sm:flex items-center gap-2 focus-ring cursor-pointer"
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               aria-label="Trocar 3 livros base"
@@ -58,10 +60,29 @@ export function Header({
             </motion.button>
           )}
 
+          <motion.a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-ghost p-2 rounded-xl focus-ring flex items-center justify-center"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            aria-label="Ver código no GitHub"
+            title="GitHub — LucasLibonatti/MatchBook"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="w-5 h-5 fill-current"
+              aria-hidden="true"
+            >
+              <path d="M12 1.27a11 11 0 0 0-3.48 21.46c.55.09.73-.24.73-.53v-1.85c-3.03.66-3.67-1.45-3.67-1.45-.5-1.26-1.21-1.6-1.21-1.6-.99-.68.07-.66.07-.66 1.09.08 1.67 1.12 1.67 1.12.97 1.66 2.54 1.18 3.16.9.1-.7.38-1.18.69-1.45-2.42-.27-4.96-1.21-4.96-5.4 0-1.19.42-2.16 1.12-2.92-.11-.28-.49-1.39.11-2.89 0 0 .92-.29 3 1.12a10.4 10.4 0 0 1 5.5 0c2.08-1.41 3-1.12 3-1.12.6 1.5.22 2.61.11 2.89.7.76 1.12 1.73 1.12 2.92 0 4.2-2.55 5.12-4.98 5.39.39.34.74 1.01.74 2.04v3.02c0 .29.19.63.74.53A11 11 0 0 0 12 1.27Z" />
+            </svg>
+          </motion.a>
+
           <motion.button
             type="button"
             onClick={toggleTheme}
-            className="btn-ghost p-2 rounded-xl focus-ring"
+            className="btn-ghost p-2 rounded-xl focus-ring cursor-pointer"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             aria-label={isDark ? 'Alternar para modo claro' : 'Alternar para modo escuro'}
@@ -77,7 +98,7 @@ export function Header({
             <motion.button
               type="button"
               onClick={onOpenLibrary}
-              className="btn-secondary flex items-center gap-2 relative focus-ring"
+              className="btn-secondary flex items-center gap-2 relative focus-ring cursor-pointer"
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               aria-label={`Minha Biblioteca (${matchCount} livros salvos)`}

@@ -5,10 +5,10 @@ export const recommendationsRoutes = new Hono();
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODELS_URL = 'https://api.groq.com/openai/v1/models';
 
-// Fast flagship-first fallback list; avoids extra /models round-trip on happy path
+// Flagship-first order; avoids 400 json_validate_failed while keeping ~1.9s latency at count=5
 const PREFERRED_MODELS = [
-  'openai/gpt-oss-20b',
   'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
   'qwen/qwen3.8-27b',
 ] as const;
 
@@ -143,24 +143,26 @@ function buildSystemPrompt(
       ? `\nEXCLUIR: ${excludeTitles.slice(0, 60).join(', ')}`
       : '';
 
+  const overfetchCount = Math.min(12, count + 2);
   const focusDirective = FOCUS_DIRECTIVES[focus] || FOCUS_DIRECTIVES.balanced;
   const balanceRule =
     count <= 5
       ? `EQUILÍBRIO: Cubra TODOS os ${seedBooks.length} livros-base (pelo menos 1–2 recomendações para cada livro-base, NUNCA foque em só 1).`
       : `EQUILÍBRIO: Se houver 3 livros-base, distribua 3 para o #1, 3 para o #2, 3 para o #3 e 1 ponte (NUNCA foque em só 1 livro).`;
 
-  return `Curador literário sênior do MatchBook. Recomende EXATAMENTE ${count} livros REAIS e publicados com alta afinidade aos livros-base abaixo.
+  return `Curador literário sênior do MatchBook. Recomende ${overfetchCount} livros REAIS e publicados com alta afinidade aos livros-base abaixo.
 
 BASE:
 ${seedsDescription}${excludeList}
 
 REGRAS:
 1. ${balanceRule}
-2. DIVERSIDADE: Máximo 1 livro por autor (${count} autores diferentes) e evite autores da base.
+2. DIVERSIDADE: Máximo 1 livro por autor (${overfetchCount} autores diferentes) e evite autores da base.
 3. COERÊNCIA: Respeite o domínio de cada base sem cruzamentos aleatórios.
 4. ${focusDirective}
+5. JSON SEGURO: NUNCA use aspas duplas dentro dos textos (use aspas simples '...' para citações).
 
-SAÍDA (APENAS JSON: {"recommendations":[...]} com EXATAMENTE ${count} itens):
+SAÍDA (APENAS JSON: {"recommendations":[...]} com ${overfetchCount} itens):
 Campos por item: title (PT se existir), originalTitle (idioma original), author, publishedYear (number), pageCount (number), categories (2-3 gêneros curtos PT), matchPercentage (84-99 desc), synopsis (320-480 chars PT, envolvente, sem spoilers), matchReason (1-2 frases citando 1+ livro base pelo nome), isbn (ISBN-13 ou "").`;
 }
 
