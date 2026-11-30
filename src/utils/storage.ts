@@ -6,7 +6,7 @@ const STORAGE_KEYS = {
   RECENT_SEEDS: 'matchbook_recent_seeds_v1',
   MATCHES: 'matchbook_matches_v2',
   SWIPES: 'matchbook_swipes_v2',
-  COVERS_CACHE: 'matchbook_covers_cache_v5',
+  COVERS_CACHE: 'matchbook_covers_cache_v6',
   EXCLUDED_TITLES: 'matchbook_excluded_titles_v2',
 } as const;
 

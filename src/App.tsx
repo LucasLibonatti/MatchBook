@@ -51,7 +51,7 @@ function MatchBookApp() {
         onOpenLibrary={handleOpenLibrary}
       />
 
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className={view === 'arena' ? 'flex-1 flex flex-col overflow-hidden' : 'flex-1 flex flex-col overflow-y-auto'}>
         {view === 'onboarding' && (
           <Onboarding
             key={seeds.length === 0 ? 'empty' : 'filled'}

@@ -143,7 +143,7 @@ function buildSystemPrompt(
       ? `\nEXCLUIR: ${excludeTitles.slice(0, 60).join(', ')}`
       : '';
 
-  const overfetchCount = Math.min(12, count + 2);
+  const overfetchCount = Math.min(12, count + 1);
   const focusDirective = FOCUS_DIRECTIVES[focus] || FOCUS_DIRECTIVES.balanced;
   const balanceRule =
     count <= 5

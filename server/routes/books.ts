@@ -190,7 +190,7 @@ async function findAppleBooksCover(
     .sort((a, b) => b.score - a.score);
 
   const best = scored[0]?.item.artworkUrl100;
-  return best ? best.replace(/\/\d+x\d+bb\./i, '/600x900bb.') : null;
+  return best ? best.replace(/\/\d+x\d+bb\./i, '/400x600bb.') : null;
 }
 
 async function findGoogleCover(query: string, signal?: AbortSignal): Promise<string | null> {
@@ -284,9 +284,9 @@ async function resolveBookCover(input: CoverLookupInput, parentSignal?: AbortSig
     return cached.url;
   }
 
-  // Stage 1 (Fast & Parallel): Apple Books BR + Apple Books Global
+  // Stage 1 (Fast & Parallel, 1500ms): Apple Books BR + Apple Books Global + Google Books
   const stage1Controller = new AbortController();
-  const stage1Timeout = setTimeout(() => stage1Controller.abort(), 2200);
+  const stage1Timeout = setTimeout(() => stage1Controller.abort(), 1500);
   const onAbort1 = () => stage1Controller.abort();
   parentSignal?.addEventListener('abort', onAbort1);
 
@@ -294,12 +294,13 @@ async function resolveBookCover(input: CoverLookupInput, parentSignal?: AbortSig
     const globalTitle = originalTitle && originalTitle.toLowerCase() !== title.toLowerCase()
       ? originalTitle
       : title;
-    const [appleBr, appleGlobal] = await Promise.all([
+    const [appleBr, appleGlobal, googleHit] = await Promise.all([
       findAppleBooksCover(title, author, 'br', stage1Controller.signal),
       findAppleBooksCover(globalTitle, author, undefined, stage1Controller.signal),
+      findGoogleCover(`${globalTitle} ${author}`.trim(), stage1Controller.signal),
     ]);
 
-    const stage1Hit = appleBr || appleGlobal;
+    const stage1Hit = appleBr || appleGlobal || googleHit;
     if (stage1Hit) {
       setBoundedCache(coverCache, cacheKey, { url: stage1Hit, at: Date.now() }, 500);
       return stage1Hit;
@@ -311,9 +312,9 @@ async function resolveBookCover(input: CoverLookupInput, parentSignal?: AbortSig
 
   if (parentSignal?.aborted) return null;
 
-  // Stage 2 (Fallback & Parallel): Google Books + Open Library
+  // Stage 2 (Fallback, 1800ms): Open Library (title / originalTitle / ISBN)
   const stage2Controller = new AbortController();
-  const stage2Timeout = setTimeout(() => stage2Controller.abort(), 2500);
+  const stage2Timeout = setTimeout(() => stage2Controller.abort(), 1800);
   const onAbort2 = () => stage2Controller.abort();
   parentSignal?.addEventListener('abort', onAbort2);
 
@@ -321,12 +322,8 @@ async function resolveBookCover(input: CoverLookupInput, parentSignal?: AbortSig
     const lookupTitle = originalTitle && originalTitle.toLowerCase() !== title.toLowerCase()
       ? originalTitle
       : title;
-    const [googleHit, olHit] = await Promise.all([
-      findGoogleCover(`${lookupTitle} ${author}`.trim(), stage2Controller.signal),
-      findOpenLibraryCover(lookupTitle, author, isbn, stage2Controller.signal),
-    ]);
-
-    const finalUrl = googleHit || olHit || null;
+    const olHit = await findOpenLibraryCover(lookupTitle, author, isbn, stage2Controller.signal);
+    const finalUrl = olHit || null;
     setBoundedCache(coverCache, cacheKey, { url: finalUrl, at: Date.now() }, 500);
     return finalUrl;
   } finally {

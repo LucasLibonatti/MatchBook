@@ -203,26 +203,26 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
     showDropdown && (isHistoryMode || searchResults.length > 0 || Boolean(searchQuery.trim()));
 
   return (
-    <div className="flex flex-col h-full w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+    <div className="flex flex-col justify-center flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
       <motion.div
-        className="text-center mb-10"
+        className="text-center mb-4 sm:mb-6"
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl leading-tight mb-3" style={{ color: 'var(--text-primary)' }}>
+        <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl leading-tight mb-1.5" style={{ color: 'var(--text-primary)' }}>
           Três livros que definem
           <br />
           <span className="italic" style={{ color: 'var(--accent-primary)' }}>
             seu gosto
           </span>
         </h1>
-        <p className="text-base sm:text-lg max-w-2xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
+        <p className="text-sm sm:text-base max-w-xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
           Escolha 3 obras que você ama e descubra 10 recomendações sob medida para você.
         </p>
       </motion.div>
 
       <motion.div
-        className="relative z-30 mb-8"
+        className="relative z-30 mb-4 sm:mb-5"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
@@ -420,7 +420,7 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
       </motion.div>
 
       <motion.div
-        className="grid grid-cols-3 gap-3 sm:gap-4 mb-8"
+        className="w-full max-w-[540px] mx-auto grid grid-cols-3 gap-3 sm:gap-4 mb-5"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
@@ -434,7 +434,7 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
               <div
                 key={book.id}
                 role="listitem"
-                className="rounded-2xl border-2 border-transparent flex flex-col overflow-hidden transition-all duration-200 group"
+                className="rounded-2xl border-2 border-transparent flex flex-col overflow-hidden transition-all duration-200 group shadow-sm"
                 style={{ backgroundColor: 'var(--bg-surface)' }}
               >
                 <div className="relative aspect-[2/3] w-full overflow-hidden">
@@ -455,21 +455,21 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
                   <button
                     type="button"
                     onClick={() => handleRemoveBook(index)}
-                    className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-ring"
+                    className="absolute top-2 right-2 z-10 w-7 h-7 rounded-full flex items-center justify-center transition-all duration-200 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-ring cursor-pointer"
                     style={{
                       backgroundColor: 'rgba(0, 0, 0, 0.65)',
                       backdropFilter: 'blur(4px)',
                     }}
                     aria-label={`Remover ${book.title}`}
                   >
-                    <X className="w-4 h-4 text-white" />
+                    <X className="w-3.5 h-3.5 text-white" />
                   </button>
                 </div>
-                <div className="p-3 pt-2 pb-3 flex flex-col gap-1 min-h-[60px]">
-                  <p className="font-display italic text-sm leading-tight truncate" style={{ color: 'var(--text-primary)' }}>
+                <div className="p-2 sm:p-2.5 flex flex-col gap-0.5 min-h-[48px]">
+                  <p className="font-display italic text-xs sm:text-sm leading-tight truncate" style={{ color: 'var(--text-primary)' }}>
                     {book.title}
                   </p>
-                  <p className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
+                  <p className="text-[0.7rem] sm:text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
                     {book.author}
                   </p>
                 </div>
@@ -482,7 +482,7 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
               type="button"
               key={`empty-${index}`}
               onClick={() => inputRef.current?.focus()}
-              className="rounded-2xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center aspect-[2/3] transition-all duration-200 hover:border-[var(--accent-primary)] focus-ring"
+              className="rounded-2xl border-2 border-dashed flex flex-col items-center justify-center p-3 text-center aspect-[2/3] transition-all duration-200 hover:border-[var(--accent-primary)] focus-ring cursor-pointer"
               style={{
                 borderColor: 'var(--border-subtle)',
                 backgroundColor: 'var(--bg-elevated)',
@@ -490,11 +490,11 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
               aria-label={`Slot ${index + 1}: vazio, clique para escolher`}
               role="listitem"
             >
-              <Book className="w-8 sm:w-10 h-8 sm:h-10 mb-3" style={{ color: 'var(--text-muted)' }} />
-              <span className="font-mono text-base sm:text-lg font-semibold" style={{ color: 'var(--text-muted)' }}>
+              <Book className="w-7 sm:w-8 h-7 sm:h-8 mb-2" style={{ color: 'var(--text-muted)' }} />
+              <span className="font-mono text-sm sm:text-base font-semibold" style={{ color: 'var(--text-muted)' }}>
                 Slot 0{index + 1}
               </span>
-              <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-[0.7rem] sm:text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
                 Clique para escolher
               </p>
             </button>
@@ -503,7 +503,7 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
       </motion.div>
 
       <motion.div
-        className="w-full max-w-md mx-auto"
+        className="w-full max-w-md mx-auto shrink-0"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3 }}
@@ -512,14 +512,14 @@ export function Onboarding({ initialSeeds = [], onComplete }: OnboardingProps) {
           <button
             type="button"
             onClick={() => onComplete(selectedBooks)}
-            className="btn-primary w-full py-4 flex items-center justify-center gap-3 text-base focus-ring"
+            className="btn-primary w-full py-3 sm:py-3.5 flex items-center justify-center gap-2.5 text-sm sm:text-base focus-ring cursor-pointer"
           >
             <Sparkles className="w-5 h-5" />
             <span>Veja os livros que combinam com você</span>
           </button>
         ) : (
           <div
-            className="w-full py-4 px-6 rounded-2xl text-center"
+            className="w-full py-3 sm:py-3.5 px-6 rounded-2xl text-center"
             style={{
               backgroundColor: 'var(--bg-elevated)',
               border: '1px solid var(--border-subtle)',

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Sun, Moon, BookMarked, Heart, RotateCcw, Book } from 'lucide-react';
+import { Sun, Moon, BookMarked, Heart, RotateCcw } from 'lucide-react';
 import { useMatchBook } from '../hooks/useMatchBook';
 
 interface HeaderProps {
@@ -10,6 +10,38 @@ interface HeaderProps {
 }
 
 const GITHUB_URL = 'https://github.com/LucasLibonatti/MatchBook';
+
+function MatchBookLogoMark() {
+  return (
+    <svg
+      viewBox="0 0 100 92"
+      className="w-9 h-8 sm:w-10 sm:h-9 shrink-0"
+      fill="none"
+      aria-hidden="true"
+    >
+      <g
+        stroke="var(--accent-primary)"
+        strokeWidth="5.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {/* Outer cover edges */}
+        <path d="M10 26 H17 V72 H43 C46.5 72 48.5 74.5 50 78 C51.5 74.5 53.5 72 57 72 H83 V26 H90 V77 H57 C53.5 77 51.5 79.5 50 83 C48.5 79.5 46.5 77 43 77 H10 Z" />
+        {/* Inner open pages */}
+        <path d="M17 19 C28 16 41 18 50 27 C59 18 72 16 83 19 V72 C72 69 59 71 50 78 C41 71 28 69 17 72 Z" />
+        {/* Center spine */}
+        <line x1="50" y1="27" x2="50" y2="78" />
+        {/* Bookmark ribbon */}
+        <path d="M26 18 V43 L32.5 36.5 L39 43 V18" fill="var(--accent-soft)" />
+      </g>
+      {/* 4-point sparkle on right page */}
+      <path
+        d="M68 30 L70.4 37.6 L78 40 L70.4 42.4 L68 50 L65.6 42.4 L58 40 L65.6 37.6 Z"
+        fill="var(--accent-primary)"
+      />
+    </svg>
+  );
+}
 
 export function Header({
   showSwapBooks = false,
@@ -36,12 +68,15 @@ export function Header({
         <button
           type="button"
           onClick={onGoHome}
-          className="flex items-center gap-2.5 rounded-xl px-2 py-1 -ml-2 transition-opacity hover:opacity-80 focus-ring cursor-pointer"
+          className="flex items-center gap-2 rounded-xl px-2 py-1 -ml-2 transition-opacity hover:opacity-85 focus-ring cursor-pointer"
           aria-label="Voltar para a página inicial (mantém os livros escolhidos)"
         >
-          <Book className="w-7 h-7" style={{ color: 'var(--accent-primary)' }} />
-          <span className="font-display italic text-xl sm:text-2xl" style={{ color: 'var(--text-primary)' }}>
-            Match<span style={{ color: 'var(--accent-primary)' }}>Book</span>
+          <MatchBookLogoMark />
+          <span className="font-display text-xl sm:text-2xl leading-none tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            <span className="font-semibold">Match</span>
+            <span className="italic font-semibold" style={{ color: 'var(--accent-primary)' }}>
+              Book
+            </span>
           </span>
         </button>
 

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Heart, BookOpen, Search, ChevronDown, ExternalLink, Trash2 } from 'lucide-react';
+import { X, Heart, BookOpen, Search, ChevronDown, ExternalLink, Trash2, SlidersHorizontal } from 'lucide-react';
 import type { MatchBook } from '../types/book';
 import { EditorialCover } from './EditorialCover';
 import { useMatchBook } from '../hooks/useMatchBook';
@@ -10,17 +10,23 @@ interface MatchesLibraryProps {
   onClose: () => void;
 }
 
-const SORT_OPTIONS = [
+type SortOption = 'match' | 'az' | 'recent' | 'oldest';
+
+const SORT_OPTIONS: ReadonlyArray<{ value: SortOption; label: string }> = [
   { value: 'match', label: 'Maior % Match' },
+  { value: 'az', label: 'A a Z' },
   { value: 'recent', label: 'Mais Recentes' },
-] as const;
+  { value: 'oldest', label: 'Mais Antigos' },
+];
 
 export function MatchesLibrary({ isOpen, onClose }: MatchesLibraryProps) {
   const { matches, deleteMatch } = useMatchBook();
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'match' | 'recent'>('match');
+  const [sortBy, setSortBy] = useState<SortOption>('match');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedBook, setSelectedBook] = useState<MatchBook | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLDivElement>(null);
 
   // Global Escape & basic focus trap when modal is open
   useEffect(() => {
@@ -32,7 +38,9 @@ export function MatchesLibrary({ isOpen, onClose }: MatchesLibraryProps) {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (selectedBook) {
+        if (isFilterOpen) {
+          setIsFilterOpen(false);
+        } else if (selectedBook) {
           setSelectedBook(null);
         } else {
           onClose();
@@ -62,7 +70,18 @@ export function MatchesLibrary({ isOpen, onClose }: MatchesLibraryProps) {
       window.removeEventListener('keydown', handleGlobalKeyDown);
       previouslyFocused?.focus?.();
     };
-  }, [isOpen, selectedBook, onClose]);
+  }, [isOpen, isFilterOpen, selectedBook, onClose]);
+
+  useEffect(() => {
+    if (!isFilterOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setIsFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [isFilterOpen]);
 
   const filteredMatches = useMemo(() => {
     let result = [...matches];
@@ -77,10 +96,19 @@ export function MatchesLibrary({ isOpen, onClose }: MatchesLibraryProps) {
       );
     }
 
-    if (sortBy === 'match') {
-      result.sort((a, b) => b.matchPercentage - a.matchPercentage);
-    } else {
-      result.sort((a, b) => b.matchedAt - a.matchedAt);
+    switch (sortBy) {
+      case 'match':
+        result.sort((a, b) => b.matchPercentage - a.matchPercentage);
+        break;
+      case 'az':
+        result.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+        break;
+      case 'recent':
+        result.sort((a, b) => b.matchedAt - a.matchedAt);
+        break;
+      case 'oldest':
+        result.sort((a, b) => a.matchedAt - b.matchedAt);
+        break;
     }
 
     return result;
@@ -184,20 +212,81 @@ export function MatchesLibrary({ isOpen, onClose }: MatchesLibraryProps) {
                   />
                 </div>
 
-                <div className="relative">
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as 'match' | 'recent')}
-                    className="input-editorial pr-10 appearance-none cursor-pointer"
-                    aria-label="Ordenar por"
+                <div className="relative" ref={filterRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsFilterOpen((prev) => !prev)}
+                    aria-haspopup="menu"
+                    aria-expanded={isFilterOpen}
+                    className="h-full px-4 py-3 rounded-xl border flex items-center justify-between gap-2.5 text-sm font-medium transition-colors focus-ring cursor-pointer w-full sm:w-auto"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: isFilterOpen ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
                   >
-                    {SORT_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
+                    <span className="flex items-center gap-2">
+                      <SlidersHorizontal className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+                      <span>Filtro:</span>
+                      <span className="font-mono text-xs" style={{ color: 'var(--text-secondary)' }}>
+                        {SORT_OPTIONS.find((o) => o.value === sortBy)?.label}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform duration-200 ${isFilterOpen ? 'rotate-180' : ''}`}
+                      style={{ color: 'var(--text-muted)' }}
+                    />
+                  </button>
+
+                  <AnimatePresence>
+                    {isFilterOpen && (
+                      <motion.div
+                        role="menu"
+                        aria-label="Opções de ordenação"
+                        initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                        transition={{ duration: 0.15 }}
+                        className="absolute right-0 mt-2 w-56 rounded-2xl border p-2 shadow-2xl z-30"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        {SORT_OPTIONS.map((opt) => {
+                          const active = sortBy === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={active}
+                              onClick={() => {
+                                setSortBy(opt.value);
+                                setIsFilterOpen(false);
+                              }}
+                              className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left text-sm transition-colors hover:bg-[var(--bg-elevated)] cursor-pointer focus-ring"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              <span
+                                className="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0"
+                                style={{ borderColor: 'var(--accent-primary)' }}
+                                aria-hidden="true"
+                              >
+                                {active && (
+                                  <span
+                                    className="w-2 h-2 rounded-full"
+                                    style={{ backgroundColor: 'var(--accent-primary)' }}
+                                  />
+                                )}
+                              </span>
+                              <span className={active ? 'font-semibold' : ''}>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
 

@@ -55,38 +55,35 @@ export async function searchBooksForOnboarding(
   }
 }
 
-async function fetchCoversBatch(
-  books: BookRecommendation[],
+async function fetchSingleCover(
+  book: BookRecommendation,
   signal?: AbortSignal
-): Promise<Record<string, string | null>> {
-  if (books.length === 0) return {};
+): Promise<string | null> {
+  const params = new URLSearchParams({
+    title: book.title,
+    author: book.author,
+  });
+  if (book.originalTitle && book.originalTitle !== book.title) {
+    params.set('originalTitle', book.originalTitle);
+  }
+  if (book.isbn) {
+    params.set('isbn', book.isbn);
+  }
 
   try {
-    const response = await fetch('/api/books/covers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        books: books.map((b) => ({
-          id: b.id,
-          title: b.title,
-          originalTitle: b.originalTitle,
-          author: b.author,
-          isbn: b.isbn,
-        })),
-      }),
-      signal,
-    });
-    if (!response.ok) return {};
-    const data = (await response.json()) as { covers?: Record<string, string | null> };
-    return data.covers || {};
+    const response = await fetch(`/api/books/cover?${params}`, { signal });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { coverUrl?: string | null };
+    return data.coverUrl || null;
   } catch {
-    return {};
+    return null;
   }
 }
 
 /**
- * Resolves cached/curated covers synchronously, then fetches missing covers in parallel
- * via two batch requests (priority 0..2 capped at 1100ms wait, background 3..9 non-blocking).
+ * Resolves cached/curated covers synchronously (0ms), then fires independent parallel
+ * per-book requests so each cover appears the millisecond it resolves without waiting
+ * on slower books. Waits at most 750ms for card #0 before opening the Arena.
  */
 export async function hydrateRecommendationCovers(
   recommendations: BookRecommendation[],
@@ -94,8 +91,7 @@ export async function hydrateRecommendationCovers(
   signal?: AbortSignal
 ): Promise<BookRecommendation[]> {
   const results = [...recommendations];
-  const priorityMissing: Array<{ index: number; book: BookRecommendation }> = [];
-  const backgroundMissing: Array<{ index: number; book: BookRecommendation }> = [];
+  let firstCardPromise: Promise<void> | null = null;
 
   for (let i = 0; i < results.length; i++) {
     const book = results[i];
@@ -111,47 +107,35 @@ export async function hydrateRecommendationCovers(
       preloadCover(coverUrl);
       results[i] = { ...book, coverUrl };
       onProgress?.(i, results[i]);
-    } else if (i < 3) {
-      priorityMissing.push({ index: i, book });
-    } else {
-      backgroundMissing.push({ index: i, book });
+      continue;
     }
-  }
 
-  const applyBatch = async (batch: Array<{ index: number; book: BookRecommendation }>) => {
-    if (batch.length === 0 || signal?.aborted) return;
-    const coversMap = await fetchCoversBatch(
-      batch.map((entry) => entry.book),
-      signal
-    );
-    if (signal?.aborted) return;
+    const reqPromise = (async () => {
+      if (signal?.aborted) return;
+      const url = await fetchSingleCover(book, signal);
+      if (!url || signal?.aborted) return;
 
-    for (const { index, book } of batch) {
-      const url = coversMap[book.id];
-      if (!url) continue;
-      setCachedCover(getCoverCacheKey(book.title, book.author), url);
+      setCachedCover(cacheKey, url);
       preloadCover(url);
-      results[index] = { ...book, coverUrl: url };
-      onProgress?.(index, results[index]);
-    }
-  };
+      results[i] = { ...book, coverUrl: url };
+      onProgress?.(i, results[i]);
+    })();
 
-  // Start background batch (cards 4..10) immediately in parallel
-  if (backgroundMissing.length > 0 && !signal?.aborted) {
-    void applyBatch(backgroundMissing);
+    if (i === 0) {
+      firstCardPromise = reqPromise;
+    }
   }
 
-  // Wait at most 1100ms for the first 3 cards so the UI never hangs on a slow network
-  if (priorityMissing.length > 0 && !signal?.aborted) {
-    const priorityPromise = applyBatch(priorityMissing);
+  // Only wait briefly (max 750ms) for card #0 so the Arena opens fast with cover #1 ready
+  if (firstCardPromise && !signal?.aborted) {
     const maxWaitPromise = new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 1100);
+      const timer = setTimeout(resolve, 750);
       signal?.addEventListener('abort', () => {
         clearTimeout(timer);
         resolve();
       });
     });
-    await Promise.race([priorityPromise, maxWaitPromise]);
+    await Promise.race([firstCardPromise, maxWaitPromise]);
   }
 
   return results;

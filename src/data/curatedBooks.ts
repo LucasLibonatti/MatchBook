@@ -31,7 +31,6 @@ export const CURATED_BOOKS: SeedBook[] = [
     author: 'Paulo Coelho',
     publishedYear: 1988,
     categories: ['Ficção', 'Filosofia', 'Bestseller'],
-    coverUrl: 'https://books.google.com/books/content?id=KO2lDwAAQBAJ&printsec=frontcover&img=1&zoom=1&fife=w800-h1200',
     isbn: '9788576655534',
     pageCount: 168,
     fallbackSynopsis: 'Santiago, um jovem pastor andaluz, abandona sua rotina após um sonho recorrente e parte rumo às pirâmides do Egito. Pelo deserto, entre mestres e provações, uma parábola poética sobre ouvir o coração, ler os sinais do universo e realizar a lenda pessoal.',
